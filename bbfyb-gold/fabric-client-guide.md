@@ -91,6 +91,61 @@ If a table shows as a plain folder instead of a table, see Troubleshooting below
   conversion error in Spark, set
   `spark.conf.set("spark.sql.parquet.enableVectorizedReader", "false")` and re-run.
 
+## Regulator sales and your own Level 1 data
+
+Two kinds of regulator data are delivered on top of the standard tables,
+depending on your agreement and on the reports you send us. Both are Iceberg
+tables and become Fabric tables through a shortcut, exactly like the others.
+
+### Regulator market sales, one folder per province
+
+The monthly sales published by the provincial regulators, in the **same
+bucket and connection** as the rest of your feed:
+
+- `gold/fct_regulator_monthly_sales_ocs.<id>/` for Ontario (OCS)
+- `gold/fct_regulator_monthly_sales_bccs.<id>/` for British Columbia (BCCS)
+
+Create one shortcut per province folder you received, as in Step 3. The two
+tables have the same columns, so a `UNION ALL` of both gives every province
+in one table; the `REGULATOR_CODE` column tells them apart.
+
+Since 2026-11-27 the combined folder `gold/fct_regulator_monthly_sales.<id>/`
+is no longer shared. If a shortcut still points at it, replace it with the
+province folders: same columns and rows, so your queries do not change.
+
+### Your own Level 1 sell-in, in a private folder
+
+The sell-in reports you send us (your sales to stores, by store and product)
+come back as tables that hold **your rows only**. They live in a separate
+bucket, where each producer can read its own folder and nothing else:
+
+- `producer_<your id>/tier2_sellin.<id>/` for Ontario (OCS), by order
+- `producer_<your id>/tier2_sellin_weekly.<id>/` for British Columbia (BCCS), by week
+
+A folder exists once the first report of that regulator is loaded for you. We
+send you the exact paths.
+
+Because it is another bucket, it needs its own connection:
+
+1. In the Lakehouse, **Tables** → **…** → **New shortcut** → **Amazon S3** →
+   **Create new connection**.
+2. **URL:** `https://bbfyb-level1-private-iceberg.s3.ca-central-1.amazonaws.com`
+3. **Authentication kind:** Access Key, with the **same** access key ID and
+   secret access key as your main feed.
+4. The folder browser shows nothing at the top level: for confidentiality,
+   the root of this bucket cannot be listed. **Type the table folder path** we
+   sent you (e.g. `producer_12/tier2_sellin_weekly.AbCd1234`) as the shortcut
+   path instead of browsing to it.
+5. Click **Create**, and repeat for the other table folder if you have both.
+
+These tables are republished once a day, late morning Eastern Time, after a
+new report is loaded. Their columns are listed in the data dictionary, under
+"Level 1 columns".
+
+Reading from Snowflake instead? The same data is in
+`BBFYB_CLIENT_SCOPED.REPORTS` (`V_REGULATOR_MONTHLY_SALES`, `V_TIER2_SELLIN`,
+`V_TIER2_SELLIN_WEEKLY`), with nothing to set up.
+
 ## What to expect from the feed
 
 - **Refresh:** BBFYB refreshes daily in the morning (Eastern Time). New data is
@@ -112,6 +167,8 @@ If a table shows as a plain folder instead of a table, see Troubleshooting below
 | No `_delta_log` / no conversion log | Conversion wasn't attempted — most often the lakehouse is schema-enabled, or the shortcut isn't directly under **Tables**. Re-create in a non-schema lakehouse, directly under Tables. |
 | "Access denied" when browsing folders | Credentials typo, or your Fabric tenant blocks outbound connections — check with your Fabric admin, then verify the access key/secret. |
 | Decimal/parquet error in Spark | Disable the vectorized reader (see Step 5). |
+| The regulator sales table stopped updating after 2026-11-27 | The combined `fct_regulator_monthly_sales` folder is no longer shared. Point the shortcut at the province folders (see "Regulator sales and your own Level 1 data"). |
+| "Access denied" or an empty list on the Level 1 connection | Expected at the top level: the bucket root cannot be browsed. Type the full table folder path as the shortcut path. |
 | Table stopped updating | Check `latest_conversion_log.txt` (View files) for the last conversion; if it shows an error, contact BBFYB. |
 
 ## Questions?

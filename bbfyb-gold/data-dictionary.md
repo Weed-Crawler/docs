@@ -2,7 +2,7 @@
 # BBFYB Data Feed — Data Dictionary
 
 *Best Bang For Your Bud (BBFYB) retail cannabis dataset — reference guide for data consumers.*
-*Version 2.13 — November 2026 (changelog at the bottom). Questions: hi@weedcrawler.ca*
+*Version 2.14 — December 2026 (changelog at the bottom). Questions: hi@weedcrawler.ca*
 
 ## What this dataset is
 
@@ -407,8 +407,8 @@ agreement covers:
 | View | What it returns | Columns |
 |---|---|---|
 | `BBFYB_CLIENT_SCOPED.REPORTS.V_REGULATOR_MONTHLY_SALES` | `FCT_REGULATOR_MONTHLY_SALES` rows of the regulators you have access to | same 14 columns, same order and types |
-| `BBFYB_CLIENT_SCOPED.REPORTS.V_TIER2_SELLIN` | your own OCS sell-in (Level 1), by store and product | your OCS vendor number's rows, or only your granted SKUs (see below) |
-| `BBFYB_CLIENT_SCOPED.REPORTS.V_TIER2_SELLIN_WEEKLY` | your own BC weekly sell-in (Level 1), by store and product | your BC vendor number's rows, or only your granted SKUs (see below) |
+| `BBFYB_CLIENT_SCOPED.REPORTS.V_TIER2_SELLIN` | your own OCS sell-in (Level 1), by store and product: your OCS vendor number's rows, or only your granted SKUs (see below) | 23 columns, listed under "Level 1 columns" below |
+| `BBFYB_CLIENT_SCOPED.REPORTS.V_TIER2_SELLIN_WEEKLY` | your own BC weekly sell-in (Level 1), by store and product: your BC vendor number's rows, or only your granted SKUs (see below) | 29 columns, listed under "Level 1 columns" below |
 
 - Access to a regulator's market follows your agreement and the reports you
   send us: it opens on its own when a report arrives and is refreshed every
@@ -425,6 +425,89 @@ agreement covers:
   shown, and a change in how our catalog matches a product does not add or
   remove a granted SKU. Ask us to add a new SKU once it appears in your file.
 
+
+#### Level 1 columns: your own sell-in, by store and product
+
+*From v2.14.* Level 1 is the sell-in report a regulator gives each producer
+about its own products, which you send us and get back cleaned: every store
+tied to its BBFYB store record (banner, address, coordinates) and every
+product tied to the BBFYB catalog. Only your own rows are ever returned.
+
+There are two datasets, and each one is delivered two ways with the same
+content:
+
+| Dataset | Direct Snowflake | Feed (Fabric / S3), in your private folder |
+|---|---|---|
+| Ontario (OCS), by order | `BBFYB_CLIENT_SCOPED.REPORTS.V_TIER2_SELLIN` | `producer_<your id>/tier2_sellin.<id>/` |
+| British Columbia (BCCS), by week | `BBFYB_CLIENT_SCOPED.REPORTS.V_TIER2_SELLIN_WEEKLY` | `producer_<your id>/tier2_sellin_weekly.<id>/` |
+
+The private folder sits in its own storage bucket, separate from the GOLD
+feed: see "Regulator sales and your own Level 1 data" in
+[fabric-client-guide.md](fabric-client-guide.md) for the connection steps. A
+dataset appears once the first report of that regulator is loaded for you.
+
+**Ontario (OCS): one row per store, SKU, order date and order type.**
+
+| Column | Type | Description |
+|---|---|---|
+| BRAND_ID | int | BBFYB brand (join `DIM_BRAND_PRODUCER`) |
+| BRAND_NAME | text | Brand name |
+| VENDOR_ID | text | The OCS vendor number the report was filed under |
+| SKU | text | The OCS SKU, as printed in the report |
+| ITEM_NAME | text | Product name, as printed in the report |
+| CATEGORY / SUB_CATEGORY | text | Category and sub-category, as printed in the report |
+| ITEM_BARCODE | text | Barcode (GTIN), as printed in the report |
+| MASTER_STORE_ID | int | BBFYB store (join `DIM_MASTER_STORE`); NULL while a store is not matched yet |
+| STORE_NAME / STORE_ADDRESS | text | Store name and address |
+| BANNER | text | Retail banner (chain) of the store |
+| CITY / REGION / POSTAL_CODE | text | Where the store is |
+| LATITUDE / LONGITUDE | float | Store coordinates |
+| ORDER_DATE | date | Date of the store's order |
+| PERIOD | date | First day of the month of `ORDER_DATE` |
+| ORDER_TYPE | text | `Stock` or `Flow Through`, as the OCS reports it |
+| UNITS_SOLD | int | Units the store ordered |
+| PCV_ID | int | Product variant in the BBFYB catalog (join `DIM_PRODUCT_VARIANT`); NULL while a SKU is not matched yet |
+| MATCH_METHOD | text | How the SKU was tied to the catalog: `exact_gtin`, `exact_sku`, or NULL when not matched |
+
+**British Columbia (BCCS): one row per week, SKU and store account.**
+
+| Column | Type | Description |
+|---|---|---|
+| REGULATOR_CODE | text | `BCCS` |
+| WEEK_ENDING | date | Last day of the sales week (a Saturday) |
+| BRAND_ID | int | BBFYB brand (join `DIM_BRAND_PRODUCER`) |
+| BRAND_NAME | text | Brand name |
+| VENDOR_ID | text | The LDB vendor number the report was filed under |
+| VENDOR_NAME | text | Vendor name, as printed in the report |
+| SKU | text | The BC SKU, as printed in the report |
+| ITEM_NAME | text | Product name, as printed in the report |
+| CATEGORY / SUB_CATEGORY | text | Category and sub-category, as printed in the report |
+| ITEM_BARCODE | text | Barcode (GTIN) |
+| CUSTOMER_ACCOUNT_ID | text | The LDB customer account of the store |
+| MASTER_STORE_ID | int | BBFYB store (join `DIM_MASTER_STORE`); NULL while an account is not matched yet |
+| STORE_NAME / STORE_ADDRESS | text | Store name and address |
+| BANNER | text | Retail banner (chain) of the store |
+| CITY / REGION / POSTAL_CODE | text | Where the store is |
+| STORE_PROVINCE | text | Province of the matched store (`BC`) |
+| LATITUDE / LONGITUDE | float | Store coordinates |
+| CASES | decimal | Cases shipped to the store in the week. Fractions are kept; a negative value is a return |
+| CASE_QTY | int | Units per case |
+| UNITS_SOLD | decimal | `CASES` converted to units with the case size known when the report was loaded |
+| PCV_ID | int | Product variant in the BBFYB catalog (join `DIM_PRODUCT_VARIANT`) |
+| MATCH_METHOD | text | How the SKU was tied to the catalog (`exact_gtin`) |
+| PULLED_ON | date | Date the report was pulled from the LDB. Each week comes from its most recent pull |
+| PROCESSING_ID | int | Snowflake view only: our id for the file the row came from |
+
+- **Snowflake view or S3 table: same rows, same column names and types.** The
+  column order differs, so select columns by name. The Ontario S3 table also
+  carries `REGULATOR_CODE` (`OCS`), and the BC S3 table has no `PROCESSING_ID`.
+- The Snowflake views are live. The S3 tables are republished once a day, late
+  morning Eastern Time, after a new report is loaded.
+- Units are what stores bought from the regulator (sell-in), not what
+  consumers bought. Compare with the `WHOLESALE` rows of
+  `FCT_REGULATOR_MONTHLY_SALES`, never with retail sales.
+- Sum `UNITS_SOLD` (or `CASES`) by `PERIOD` or `WEEK_ENDING`; returns are
+  already negative in the BC data.
 
 ### FCT_STATCAN_RETAIL_MONTHLY — official market size (Statistics Canada)
 
@@ -1162,11 +1245,20 @@ instead and don't need Snowflake credentials.
 Regulator market data and your own Level 1 sell-in are also available through
 the entitlement-scoped views in `BBFYB_CLIENT_SCOPED.REPORTS` (see
 FCT_REGULATOR_MONTHLY_SALES above); Fabric consumers receive the same
-entitlement as per-province folders and a private Level 1 folder.
+entitlement as per-province folders and a private Level 1 folder (connection
+steps: "Regulator sales and your own Level 1 data" in
+[fabric-client-guide.md](fabric-client-guide.md)).
 
 ---
 
 ## Changelog
+
+**v2.14 (2026-12):** *documentation only; no data, column or table changed.*
+- **Level 1 columns.** The columns of your own sell-in are now listed, for Ontario
+  (`V_TIER2_SELLIN`, S3 `tier2_sellin`) and British Columbia (`V_TIER2_SELLIN_WEEKLY`, S3
+  `tier2_sellin_weekly`): see "Level 1 columns" under FCT_REGULATOR_MONTHLY_SALES.
+- **Feed (Fabric / S3).** The Fabric guide now covers the per-province regulator folders and
+  the private Level 1 folder, which needs its own connection.
 
 **v2.13 (2026-11):** *no column or table changes for clients; two views return more precise rows.*
 - **`V_TIER2_SELLIN` and `V_TIER2_SELLIN_WEEKLY`.** A producer filed under another company's
