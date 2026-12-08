@@ -2,7 +2,7 @@
 # BBFYB Data Feed — Data Dictionary
 
 *Best Bang For Your Bud (BBFYB) retail cannabis dataset — reference guide for data consumers.*
-*Version 2.14 — December 2026 (changelog at the bottom). Questions: hi@weedcrawler.ca*
+*Version 2.15 — December 2026 (changelog at the bottom). Questions: hi@weedcrawler.ca*
 
 ## What this dataset is
 
@@ -103,20 +103,48 @@ was rest of Canada only. Add `m.PROVINCE_STATE <> 'QC'` (join
 
 ### Known gaps
 
-Two collection outages left holes in the history. The data for those days
-cannot be recovered, so the rows stay as they are: **exclude these periods**
-from trends, year-over-year comparisons and averages for these provinces,
-rather than reading them as market moves. They affect `FCT_SALES_DAILY`,
+Two collection outages left holes in the history. They affect `FCT_SALES_DAILY`,
 `FCT_INVENTORY_DAILY` and `RPT_AVAILABILITY_WEEKLY` alike.
 
 | Province | Affected | What is missing | Coverage after |
 |---|---|---|---|
-| **New Brunswick** | **2025-05-13 to 2026-04-26** | only 4 to 6 of the ~29 stores were collected (about 3% of the province's usual dollars) | 34 stores from 2026-04-27, 39-41 since July 2026 |
-| **Nova Scotia** | **2026-02-16 to 2026-04-22** | no stores at all; February and April 2026 are partial months and March 2026 has no rows | 84 stores from 2026-04-23 (51 before) |
+| **New Brunswick** | **2025-05-13 to 2026-04-26** | only 4 to 6 of the ~29 stores were collected (about 3% of the province's usual dollars). The data for those days cannot be recovered | 34 stores from 2026-04-27, 39-41 since July 2026 |
+| **Nova Scotia** | **2026-02-13 to 2026-04-22** | no store menu was collected. **Filled since v2.15** from the regulator's own weekly sales, see below | 84 stores from 2026-04-23 (51 before) |
 
-In both provinces more stores are collected after the outage than before it, so
-store counts, doors and province totals **step up on the recovery date**. That
-step is coverage, not growth: compare like-for-like stores across it.
+**New Brunswick: exclude the period** from trends, year-over-year comparisons
+and averages, rather than reading it as a market move.
+
+**Nova Scotia: the period is filled, from a different source.** For 2026-02-13
+to 2026-04-21 the rows come from the regulator's reported weekly sales by store
+and product, not from store menus:
+
+- **Sales (`FCT_SALES_DAILY`).** Each reported week is spread over its days with
+  the store's own day-of-week pattern, so **the week is the reliable grain** and
+  a single day is an allocation. Rows are marked `IS_SYNTHETIC = TRUE`. Dollars
+  include sales tax, like every Nova Scotia row. Nine full weeks (2026-02-16 to
+  2026-04-19) match the reported units within 0.3%.
+- **The week of 2026-02-16 is an estimate**: the figures we received for it are
+  a placeholder, kept for the stores open at the time. It will be restated when
+  the corrected week arrives.
+- **Two boundary weeks mix both sources** and sit about 13% under the reports:
+  2026-02-09 (menus to the 12th, reports from the 13th) and 2026-04-20 (reports
+  to the 21st, no sales on the 22nd, menus from the 23rd).
+- **Listings (`FCT_INVENTORY_DAILY`, 2026-02-13 to 2026-04-22).** A row says the
+  store carried the product: `IS_LISTED = TRUE` when the store sold it in that
+  reported week or one of the two before. Quantity and availability were not
+  observed, so `EOD_QTY`, `IS_IN_STOCK` and `IS_AVAILABLE` are **NULL**. A NULL
+  `IS_AVAILABLE` is the mark of these derived rows; no other row has one. A slow
+  seller with no sale in three weeks is absent, so distribution in this period
+  runs slightly toward faster sellers.
+- **`RPT_AVAILABILITY_WEEKLY`.** Weeks 2026-02-16 to 2026-04-13 carry
+  `STORES_LISTING` from those rows; `STORES_IN_STOCK`, `IN_STOCK_RATIO` and
+  `STORES_AVAILABLE` are NULL (unknown, not zero).
+
+In both provinces more stores are collected after the outage than before it. In
+New Brunswick store counts, doors and province totals **step up on the recovery
+date**: that step is coverage, not growth, so compare like-for-like stores
+across it. In Nova Scotia the stores opened during the outage (51 to 84) appear
+in the filled weeks as they opened.
 
 We found both by reconciling every province against Statistics Canada's monthly
 retail sales (see `FCT_STATCAN_RETAIL_MONTHLY`), which we now do routinely; any
@@ -272,8 +300,8 @@ store at least once in its last 21 observed days. `IS_AVAILABLE` implies
 | PCV_ID | int | Product variant (NULL = unconsolidated) |
 | CLOSING_ON | date | Day of the reading |
 | EOD_QTY | decimal | Units on hand at end of day (capped at 100,000 — a handful of upstream feed glitches are sanitized). **NULL** when the store reports availability but not a quantity |
-| IS_IN_STOCK | boolean | EOD_QTY > 0 (FALSE when the quantity is unknown) |
-| IS_AVAILABLE | boolean | Purchasable that day: in stock, **or** reported available by a store that never reports quantities |
+| IS_IN_STOCK | boolean | EOD_QTY > 0 (FALSE when the quantity is unknown). NULL on derived rows (Nova Scotia 2026-02-13 to 2026-04-22, see *Known gaps*) |
+| IS_AVAILABLE | boolean | Purchasable that day: in stock, **or** reported available by a store that never reports quantities. **NULL = not observed**: the row is derived from the regulator's reported sales (Nova Scotia 2026-02-13 to 2026-04-22, see *Known gaps*) |
 | IS_LISTED | boolean | The store carries the product that day: it was available, or sold a real unit, at least once in the pair's last 21 **observed** days (days with no row for the pair do not count). A listing ends 21 observed days after the last stock or sale and comes back with a restock. **The column to use for distribution.** NULL on rows with no `PCV_ID` |
 
 ### FCT_PRICE_TIMELINE — menu price history by store × product variant
@@ -1252,6 +1280,20 @@ steps: "Regulator sales and your own Level 1 data" in
 ---
 
 ## Changelog
+
+**v2.15 (2026-12-08):** *Nova Scotia history restated for 2026-02-13 to 2026-04-22; no column or table changed.*
+- **`FCT_SALES_DAILY`.** The Nova Scotia outage is filled from the regulator's reported
+  weekly sales by store and product, spread to days: about 1.12M units and $29.8M (tax
+  included) over 2026-02-13 to 2026-04-21, where there were no rows (and low estimates on
+  February 13 to 15). Rows are `IS_SYNTHETIC = TRUE`. No other province or day changed.
+- **`FCT_INVENTORY_DAILY`.** 1.25M derived rows for the same stores, 2026-02-13 to
+  2026-04-22: `IS_LISTED = TRUE`, with `EOD_QTY`, `IS_IN_STOCK` and `IS_AVAILABLE` NULL.
+  **`IS_AVAILABLE` and `IS_IN_STOCK` can now be NULL**; a filter such as `WHERE IS_AVAILABLE`
+  skips these rows, as intended.
+- **`RPT_AVAILABILITY_WEEKLY`.** Nova Scotia weeks 2026-02-16 to 2026-04-13 added, with
+  `STORES_LISTING` only.
+- **What to do.** Nothing if you excluded the period: you can now include it at the week
+  grain. See *Known gaps* for the estimated week and the two boundary weeks.
 
 **v2.14 (2026-12):** *documentation only; no data, column or table changed.*
 - **Level 1 columns.** The columns of your own sell-in are now listed, for Ontario
