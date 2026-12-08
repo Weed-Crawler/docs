@@ -2,7 +2,7 @@
 # BBFYB Data Feed — Data Dictionary
 
 *Best Bang For Your Bud (BBFYB) retail cannabis dataset — reference guide for data consumers.*
-*Version 2.15 — December 2026 (changelog at the bottom). Questions: hi@weedcrawler.ca*
+*Version 2.15.1 — December 2026 (changelog at the bottom). Questions: hi@weedcrawler.ca*
 
 ## What this dataset is
 
@@ -145,6 +145,14 @@ New Brunswick store counts, doors and province totals **step up on the recovery
 date**: that step is coverage, not growth, so compare like-for-like stores
 across it. In Nova Scotia the stores opened during the outage (51 to 84) appear
 in the filled weeks as they opened.
+
+**Nova Scotia accessories start on 2026-04-23.** Before that date accessories
+(lighters, papers, batteries and the like) were not collected in Nova Scotia, so
+`FCT_SALES_DAILY` and `FCT_INVENTORY_DAILY` hold none; from that date they are
+there, as in every other province (about 3% of units and under 1% of dollars).
+Cannabis rows are not affected. A Nova Scotia total that keeps accessories steps
+up by about 3% in units on that date: use the cannabis-only filter (see
+`UNMAPPED_CATEGORY` under FCT_SALES_DAILY) to compare across it.
 
 We found both by reconciling every province against Statistics Canada's monthly
 retail sales (see `FCT_STATCAN_RETAIL_MONTHLY`), which we now do routinely; any
@@ -1280,6 +1288,10 @@ steps: "Regulator sales and your own Level 1 data" in
 ---
 
 ## Changelog
+
+**v2.15.1 (2026-12-08):** *documentation only; no data, column or table changed.*
+- **Known gaps.** Nova Scotia accessories are collected from 2026-04-23 only. Cannabis-only
+  figures are unaffected; totals that keep accessories step up by about 3% in units there.
 
 **v2.15 (2026-12-08):** *Nova Scotia history restated for 2026-02-13 to 2026-04-22; no column or table changed.*
 - **`FCT_SALES_DAILY`.** The Nova Scotia outage is filled from the regulator's reported
