@@ -1152,11 +1152,17 @@ last_month AS (             -- latest published StatCan month up to the period's
     AND YEAR_MONTH <= DATE_TRUNC(month, $date_to::DATE)
 ),
 market AS (                -- 12 months of retail sales, net of tax
-  SELECT s.GEO_CODE AS PROVINCE_STATE, SUM(s.SALES_DOLLARS) AS market_dollars
-  FROM FCT_STATCAN_RETAIL_MONTHLY s CROSS JOIN last_month l
-  WHERE s.GEO_TYPE IN ('province', 'territory') AND s.GEO_CODE <> 'QC'
-    AND s.YEAR_MONTH > DATEADD(month, -12, l.m) AND s.YEAR_MONTH <= l.m
-  GROUP BY 1 HAVING COUNT(s.SALES_DOLLARS) = 12
+  SELECT GEO_CODE AS PROVINCE_STATE, SUM(SALES_DOLLARS) AS market_dollars
+  FROM (                   -- per calendar month, the latest published figure of the last
+    SELECT s.GEO_CODE, s.SALES_DOLLARS   -- 24 months: a month StatCan suppressed (NULL)
+    FROM FCT_STATCAN_RETAIL_MONTHLY s CROSS JOIN last_month l   -- comes from a year earlier
+    WHERE s.GEO_TYPE IN ('province', 'territory') AND s.GEO_CODE <> 'QC'
+      AND s.SALES_DOLLARS IS NOT NULL
+      AND s.YEAR_MONTH > DATEADD(month, -24, l.m) AND s.YEAR_MONTH <= l.m
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY s.GEO_CODE, MONTH(s.YEAR_MONTH)
+                               ORDER BY s.YEAR_MONTH DESC) = 1
+  )
+  GROUP BY 1 HAVING COUNT(*) = 12
   UNION ALL                -- Quebec: the SQDC census, net of GST + QST
   SELECT 'QC', SUM(f.SALES_DOLLARS) / 1.14975
   FROM FCT_SALES_DAILY f
@@ -1169,7 +1175,11 @@ SELECT SUM(ps.share * mk.market_dollars) / SUM(mk.market_dollars) AS national_sh
 FROM province_share ps JOIN market mk USING (PROVINCE_STATE);
 ```
 A province with no covered sales drops out of the weights. A brand absent from
-a province counts 0% there. Rest of Canada: add `AND m.PROVINCE_STATE <> 'QC'`
+a province counts 0% there. Statistics Canada sometimes suppresses a province's
+month (Alberta and Saskatchewan for 2026-09 and 2026-10, `IS_SUPPRESSED`): such
+a month is replaced by the same month a year earlier instead of the province
+dropping out, as in the MCP since 2026-12 (its `meta.weighting.provinces_market_carried`);
+when the earlier month is not published either (NT, NU) the province stays out. Rest of Canada: add `AND m.PROVINCE_STATE <> 'QC'`
 in `sales`. Differences from the MCP: it also leaves out a StatCan month
 published out of line (listed in its `meta.weighting.market_months_excluded`)
 and averages the valid months, so the weights, and the share, can differ. For
